@@ -10,12 +10,9 @@ combine histories.
 
 | Milestone | Observable behavior | Status |
 | --- | --- | --- |
-| Blob round trip | Store file bytes as a Blob, read them back by object ID, and observe that identical contents share an ID. Compare the ID and payload with Git. | Next |
+| Blob round trip | Store file bytes as a Blob, read them back by object ID, and observe that identical contents share an ID. Compare the ID and payload with Git. | In progress |
 | Staged snapshots and history | Use `add`, `commit`, `log`, and `status` to record staged contents, follow parent links, and distinguish staged edits from unstaged edits. | Planned |
 | Branches and merges | Switch between branches, compare snapshots, and demonstrate a fast-forward, a divergent merge, and a conflict. | Planned |
-
-The setup provides a Cargo binary scaffold. Experiment results and understanding
-checks will be recorded here as the learning units are completed.
 
 ## Learning path
 
@@ -27,7 +24,30 @@ its behavior is observable and the learner can explain the mechanism.
 | Unit | Question | Small experiment | Observable result |
 | --- | --- | --- | --- |
 | Blob identity | Which bytes give a Blob its ID? | Encode a Blob with the Git type-and-length header and hash the uncompressed bytes. Compare small fixtures with Git's `hash-object`. | Two files with different paths and identical bytes have the same ID. Changing a byte changes that fixture's ID. |
-| Storage | How does an object ID lead back to the original bytes? | Add minimal `init`, `hash-object`, and `cat-file` behavior. Store one zlib-compressed object under its ID in `.rgit/objects` and read it back. | A separate invocation retrieves the exact bytes, including a non-text fixture. Writing the same Blob twice leaves one stored object. Git can read the object in a disposable SHA-1 Git repository. |
+| Storage | How does an object ID lead back to the original bytes? | Add minimal `init` and `cat-file` behavior, and extend `hash-object` with a write option. Store one zlib-compressed object under its ID in `.rgit/objects` and read it back. | A separate invocation retrieves the exact bytes, including a non-text fixture. Writing the same Blob twice leaves one stored object. Git can read the object in a disposable SHA-1 Git repository. |
+
+#### Blob identity experiment
+
+`hash-object` reads the file as bytes. The Blob encoding is
+`blob <byte-length>\0<contents>`, where `\0` is a single zero byte. The ID is the
+hexadecimal SHA-1 digest of this whole byte sequence. A filename enters the
+object model later as an entry in a Tree.
+
+In a disposable directory, `hash-object` matched `git hash-object --stdin` for
+each input below.
+
+| File | Raw contents | SHA-1 Blob ID |
+| --- | --- | --- |
+| `a.txt`, `b.txt` | `hello\n` | `ce013625030ba8dba906f756967f9e9ca394464a` |
+| `edit.txt` | `hellO\n` | `4b32b59cf6f008703c95a6d2284f027e6ef86b54` |
+| `binary.dat` | Hex bytes `c3 a9 00 ff` | `6f6327bfee65291fa71856299bb2f598397e8f6b` |
+| `empty.dat` | Zero bytes | `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391` |
+
+**Blob identity unit complete.** The learner explained that renaming a file
+preserves the bytes passed to SHA-1, and that removing the trailing newline
+changes the encoding from `blob 6\0hello\n` to `blob 5\0hello`. The CLI reproduced
+both results. The newline-free input yielded
+`b6fc4c620b67d95f953a5c1c1230aaab5db5a1b0`.
 
 ### 2. Staged snapshots and history
 

@@ -28,10 +28,10 @@ parity are outside the initial scope.
 Use a Rust toolchain with Cargo and Rust 2024 edition support.
 
 ```sh
-cargo run
+cargo run -- hash-object README.md
 cargo test
 ```
 
-The executable currently prints a startup message. The first learning
-milestone is to save a Blob and read its bytes back by object ID. See
-[ROADMAP.md](ROADMAP.md) for the experiments and milestone status.
+`hash-object <file>` prints the SHA-1 Blob ID for the file's raw bytes.
+The first learning milestone is to save a Blob and read its bytes back by
+object ID. See [ROADMAP.md](ROADMAP.md) for experiments and milestone status.
