@@ -10,7 +10,7 @@ combine histories.
 
 | Milestone | Observable behavior | Status |
 | --- | --- | --- |
-| Blob round trip | Store file bytes as a Blob, read them back by object ID, and observe that identical contents share an ID. Compare the ID and payload with Git. | In progress |
+| Blob round trip | Store file bytes as a Blob, read them back by object ID, and observe that identical contents share an ID. Compare the ID and payload with Git. | Complete |
 | Staged snapshots and history | Use `add`, `commit`, `log`, and `status` to record staged contents, follow parent links, and distinguish staged edits from unstaged edits. | Planned |
 | Branches and merges | Switch between branches, compare snapshots, and demonstrate a fast-forward, a divergent merge, and a conflict. | Planned |
 
@@ -48,6 +48,28 @@ preserves the bytes passed to SHA-1, and that removing the trailing newline
 changes the encoding from `blob 6\0hello\n` to `blob 5\0hello`. The CLI reproduced
 both results. The newline-free input yielded
 `b6fc4c620b67d95f953a5c1c1230aaab5db5a1b0`.
+
+#### Blob storage experiment
+
+`hash-object -w` hashes the encoded Blob before compressing it with zlib.
+The first two hexadecimal characters of the ID form the subdirectory name
+under `.rgit/objects`, and the remaining 38 form the filename. `cat-file`
+reconstructs the path from the full ID, decompresses the file, and writes the
+payload after validating the Blob header.
+
+The binary bytes `c3 a9 00 ff` round-tripped through two separate CLI
+invocations. Saving the same bytes from multiple paths left one file at
+`.rgit/objects/6f/6327bfee65291fa71856299bb2f598397e8f6b`. Decompressing that
+file yielded the `blob 4\0` header followed by the four original bytes.
+A disposable SHA-1 Git repository read the same loose object with
+`git cat-file blob <id>`. rgit also read an empty loose Blob written by Git.
+
+**Blob storage unit complete.** The learner explained that compression level
+leaves the ID unchanged because SHA-1 is computed on the uncompressed Blob.
+The storage path comes from that ID. In two disposable stores, zlib levels
+1 and 9 produced files of 306 and 130 bytes for the same Blob containing
+10,000 copies of `hello\n`. Both files used the same ID-derived path relative
+to their stores, and `cat-file` recovered the same 60,000-byte payload.
 
 ### 2. Staged snapshots and history
 

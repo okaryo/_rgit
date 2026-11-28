@@ -28,10 +28,25 @@ parity are outside the initial scope.
 Use a Rust toolchain with Cargo and Rust 2024 edition support.
 
 ```sh
-cargo run -- hash-object README.md
+cargo build
 cargo test
 ```
 
-`hash-object <file>` prints the SHA-1 Blob ID for the file's raw bytes.
-The first learning milestone is to save a Blob and read its bytes back by
-object ID. See [ROADMAP.md](ROADMAP.md) for experiments and milestone status.
+Run the following commands in a disposable directory with `rgit` on your PATH
+or replace `rgit` with the absolute path to `target/debug/rgit` from the source
+directory.
+
+```sh
+rgit init
+printf 'hello\n' > hello.txt
+id=$(rgit hash-object -w hello.txt)
+rgit cat-file "$id"
+```
+
+`init` creates `.rgit/objects` in the current directory. `hash-object <file>`
+prints the SHA-1 Blob ID. The `-w` flag also writes the zlib-compressed loose
+object. `cat-file <id>` takes the full lowercase hexadecimal ID and writes the
+Blob's raw bytes to standard output. Run storage commands from the directory
+where you ran `init`.
+
+See [ROADMAP.md](ROADMAP.md) for experiments and milestone status.
