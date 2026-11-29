@@ -13,12 +13,15 @@ pub(crate) fn init() -> io::Result<()> {
     fs::create_dir_all(OBJECTS_DIR)
 }
 
-fn object_path(id: &str) -> io::Result<PathBuf> {
-    if id.len() != 40
-        || !id
+pub(crate) fn is_object_id(id: &str) -> bool {
+    id.len() == 40
+        && id
             .bytes()
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-    {
+}
+
+fn object_path(id: &str) -> io::Result<PathBuf> {
+    if !is_object_id(id) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "expected a 40-character lowercase hexadecimal object ID",

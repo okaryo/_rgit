@@ -49,4 +49,11 @@ object. `cat-file <id>` takes the full lowercase hexadecimal ID and writes the
 Blob's raw bytes to standard output. Run storage commands from the directory
 where you ran `init`.
 
+`rgit add <file>` stores the file's current bytes as a Blob and records its
+ID and path in `.rgit/index`. Each call stages one existing regular file,
+specified as a UTF-8 path relative to the repository root. The Index uses
+one line per entry, with the ID followed by a space and the path. Spaces
+within paths are supported. Paths containing line breaks and symbolic links
+are outside the current scope.
+
 See [ROADMAP.md](ROADMAP.md) for experiments and milestone status.

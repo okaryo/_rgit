@@ -11,7 +11,7 @@ combine histories.
 | Milestone | Observable behavior | Status |
 | --- | --- | --- |
 | Blob round trip | Store file bytes as a Blob, read them back by object ID, and observe that identical contents share an ID. Compare the ID and payload with Git. | Complete |
-| Staged snapshots and history | Use `add`, `commit`, `log`, and `status` to record staged contents, follow parent links, and distinguish staged edits from unstaged edits. | Planned |
+| Staged snapshots and history | Use `add`, `commit`, `log`, and `status` to record staged contents, follow parent links, and distinguish staged edits from unstaged edits. | In progress |
 | Branches and merges | Switch between branches, compare snapshots, and demonstrate a fast-forward, a divergent merge, and a conflict. | Planned |
 
 ## Learning path
@@ -79,6 +79,32 @@ to their stores, and `cat-file` recovered the same 60,000-byte payload.
 | Trees | How do Blob IDs describe a directory snapshot? | Build nested Trees from Index entries and serialize each Tree in a fixed entry order. | Reordering input entries yields the same root Tree ID. Editing one file changes its Blob and the containing Tree IDs while preserving an untouched sibling subtree's ID. |
 | Commits and refs | How does a snapshot become part of a history? | Write a Commit pointing to a root Tree and its parent, then update the initial branch ref through HEAD. Follow parent links with `log`. | Two commits share any unchanged objects. The second names the first as its parent. An edit made after `add` stays outside the new snapshot until it is staged. |
 | Status | Which snapshots reveal staged and unstaged edits? | Compare HEAD with the Index and compare the Index with the working tree. Stage one edit and then edit the same file again. | `status` shows that path as both staged and unstaged. |
+
+#### Index experiment
+
+`add` stores the Blob first, then records one line of the form `<id> <path>`
+in `.rgit/index`. It loads existing entries and updates the entry for the
+selected path. The Index uses a project-specific text format.
+
+In a fresh disposable repository, stage `A`, then write `B` to the same path.
+
+```sh
+rgit init
+printf 'A\n' > draft.txt
+rgit add draft.txt
+printf 'B\n' > draft.txt
+cat .rgit/index
+rgit cat-file "$(cut -d ' ' -f 1 .rgit/index)"
+```
+
+`cat-file` prints `A`. Adding `draft.txt` again updates its entry to the ID
+for `B`. Entries for unrelated paths are preserved.
+
+**Index unit complete.** The learner explained that the Index points to the
+contents captured by the most recent `add` for that path. In a disposable
+repository, staging `A`, staging `B`, and then editing the working file to
+`C` left the Index pointing to the Blob for `B`. Reading that Blob with
+`cat-file` returned `B` while the working file contained `C`.
 
 ### 3. Branches and snapshot differences
 
