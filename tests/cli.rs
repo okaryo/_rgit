@@ -79,3 +79,60 @@ fn add_keeps_the_staged_blob_until_the_file_is_added_again() {
         format!("{updated} {path}\n{other} other.txt\n")
     );
 }
+
+fn tree_entry(listing: &str, name: &str) -> String {
+    listing
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .find(|(_, entry_name)| *entry_name == name)
+        .unwrap()
+        .0
+        .split_whitespace()
+        .last()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn write_tree_is_stable_and_shares_an_unchanged_directory() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    rgit(root, &["init"]);
+    for (path, contents) in [
+        ("src/main.rs", b"before\n".as_slice()),
+        ("src.md", b"about src\n".as_slice()),
+        ("docs/guide.txt", b"guide\n".as_slice()),
+    ] {
+        let absolute = root.join(path);
+        fs::create_dir_all(absolute.parent().unwrap()).unwrap();
+        fs::write(absolute, contents).unwrap();
+        rgit(root, &["add", path]);
+    }
+
+    let before = String::from_utf8(rgit(root, &["write-tree"])).unwrap();
+    let listing = String::from_utf8(rgit(root, &["cat-file", before.trim_end()])).unwrap();
+    let names: Vec<_> = listing
+        .lines()
+        .map(|line| line.split_once('\t').unwrap().1)
+        .collect();
+    assert_eq!(names, ["docs", "src.md", "src"]);
+
+    let index = root.join(".rgit/index");
+    let reversed: String = fs::read_to_string(&index)
+        .unwrap()
+        .lines()
+        .rev()
+        .map(|line| format!("{line}\n"))
+        .collect();
+    fs::write(index, reversed).unwrap();
+    assert_eq!(rgit(root, &["write-tree"]), before.as_bytes());
+
+    fs::write(root.join("src/main.rs"), b"after\n").unwrap();
+    assert_eq!(rgit(root, &["write-tree"]), before.as_bytes());
+    rgit(root, &["add", "src/main.rs"]);
+    let after = String::from_utf8(rgit(root, &["write-tree"])).unwrap();
+    let updated = String::from_utf8(rgit(root, &["cat-file", after.trim_end()])).unwrap();
+    assert_ne!(before, after);
+    assert_ne!(tree_entry(&listing, "src"), tree_entry(&updated, "src"));
+    assert_eq!(tree_entry(&listing, "docs"), tree_entry(&updated, "docs"));
+}

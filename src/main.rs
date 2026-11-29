@@ -1,6 +1,7 @@
-mod blob;
 mod index;
+mod object;
 mod store;
+mod tree;
 
 use std::{
     env,
@@ -15,17 +16,18 @@ const USAGE: &str = "Usage:
   rgit init
   rgit hash-object [-w] <file>
   rgit cat-file <id>
-  rgit add <file>";
+  rgit add <file>
+  rgit write-tree";
 
 fn read_blob(path: &Path) -> io::Result<Vec<u8>> {
     let contents = fs::read(path)
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))?;
-    Ok(blob::encode(&contents))
+    Ok(object::encode(object::Kind::Blob, &contents))
 }
 
 fn hash_object(path: &Path, write: bool) -> io::Result<()> {
     let encoded = read_blob(path)?;
-    let id = blob::object_id(&encoded);
+    let id = object::object_id(&encoded);
     if write {
         store::write(&id, &encoded)?;
     }
@@ -37,13 +39,18 @@ fn cat_file(id: &OsStr) -> io::Result<()> {
         .to_str()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid object ID"))?;
     let encoded = store::read(id)?;
-    io::stdout().lock().write_all(blob::decode(&encoded)?)
+    let (kind, contents) = object::decode(&encoded)?;
+    let mut output = io::stdout().lock();
+    match kind {
+        object::Kind::Blob => output.write_all(contents),
+        object::Kind::Tree => tree::describe(contents, &mut output),
+    }
 }
 
 fn add(path: &Path) -> io::Result<()> {
     let path = index::working_file(path)?;
     let encoded = read_blob(Path::new(&path))?;
-    let id = blob::object_id(&encoded);
+    let id = object::object_id(&encoded);
     store::write(&id, &encoded)?;
     index::stage(path, id)
 }
@@ -67,6 +74,10 @@ fn run() -> io::Result<()> {
         }
         (Some("cat-file"), Some(id), None, None) => cat_file(&id),
         (Some("add"), Some(path), None, None) => add(Path::new(&path)),
+        (Some("write-tree"), None, None, None) => {
+            let id = tree::write_index()?;
+            writeln!(io::stdout().lock(), "{id}")
+        }
         _ => Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE)),
     }
 }

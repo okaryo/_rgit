@@ -5,7 +5,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use crate::store;
+use crate::object;
 
 const INDEX: &str = ".rgit/index";
 const LOCK: &str = ".rgit/index.lock";
@@ -68,7 +68,7 @@ pub(crate) fn working_file(path: &Path) -> io::Result<String> {
     Ok(parts.join("/"))
 }
 
-fn read() -> io::Result<BTreeMap<String, String>> {
+pub(crate) fn read() -> io::Result<BTreeMap<String, String>> {
     let contents = match fs::read_to_string(INDEX) {
         Ok(contents) => contents,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
@@ -79,7 +79,7 @@ fn read() -> io::Result<BTreeMap<String, String>> {
     for (line_number, line) in contents.lines().enumerate() {
         let (id, path) = line
             .split_once(' ')
-            .filter(|(id, path)| store::is_object_id(id) && !path.is_empty())
+            .filter(|(id, path)| object::is_object_id(id) && !path.is_empty())
             .ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidData,

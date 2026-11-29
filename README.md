@@ -46,8 +46,9 @@ rgit cat-file "$id"
 `init` creates `.rgit/objects` in the current directory. `hash-object <file>`
 prints the SHA-1 Blob ID. The `-w` flag also writes the zlib-compressed loose
 object. `cat-file <id>` takes the full lowercase hexadecimal ID and writes the
-Blob's raw bytes to standard output. Run storage commands from the directory
-where you ran `init`.
+Blob's raw bytes to standard output. For a Tree ID, `cat-file` lists that
+directory's entries. Run storage commands from the directory where you ran
+`init`.
 
 `rgit add <file>` stores the file's current bytes as a Blob and records its
 ID and path in `.rgit/index`. Each call stages one existing regular file,
@@ -55,5 +56,9 @@ specified as a UTF-8 path relative to the repository root. The Index uses
 one line per entry, with the ID followed by a space and the path. Spaces
 within paths are supported. Paths containing line breaks and symbolic links
 are outside the current scope.
+
+`rgit write-tree` writes Tree objects for the staged directory structure and
+prints the root Tree ID. Inspect it with `rgit cat-file "$(rgit write-tree)"`.
+Tree entries use a fixed non-executable mode for regular files.
 
 See [ROADMAP.md](ROADMAP.md) for experiments and milestone status.

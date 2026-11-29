@@ -7,21 +7,16 @@ use std::{
 use flate2::{Compression, read::ZlibDecoder, write::ZlibEncoder};
 use tempfile::NamedTempFile;
 
+use crate::object;
+
 const OBJECTS_DIR: &str = ".rgit/objects";
 
 pub(crate) fn init() -> io::Result<()> {
     fs::create_dir_all(OBJECTS_DIR)
 }
 
-pub(crate) fn is_object_id(id: &str) -> bool {
-    id.len() == 40
-        && id
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-}
-
 fn object_path(id: &str) -> io::Result<PathBuf> {
-    if !is_object_id(id) {
+    if !object::is_object_id(id) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "expected a 40-character lowercase hexadecimal object ID",
@@ -30,6 +25,10 @@ fn object_path(id: &str) -> io::Result<PathBuf> {
 
     let (directory, name) = id.split_at(2);
     Ok(Path::new(OBJECTS_DIR).join(directory).join(name))
+}
+
+pub(crate) fn contains(id: &str) -> io::Result<bool> {
+    Ok(object_path(id)?.is_file())
 }
 
 pub(crate) fn write(id: &str, encoded: &[u8]) -> io::Result<()> {

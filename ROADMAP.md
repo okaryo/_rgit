@@ -106,6 +106,30 @@ repository, staging `A`, staging `B`, and then editing the working file to
 `C` left the Index pointing to the Blob for `B`. Reading that Blob with
 `cat-file` returned `B` while the working file contained `C`.
 
+#### Tree experiment
+
+`write-tree` groups Index paths into directories and writes the deepest Trees
+first, so each parent can record its child Tree IDs. Each binary entry contains
+its mode, a space, the name within that directory, a zero byte, and the raw
+20-byte SHA-1 ID. Entries use Git's byte ordering, which treats a directory
+name as though it ended with a slash. Regular files use mode `100644`.
+
+A disposable repository contained `src/nested/main.rs`, `docs/guide file.md`,
+`src.md`, and `z.txt`. Editing `src/nested/main.rs` kept the root ID unchanged
+until the edit was staged. Staging the edit and writing the Tree then created
+one Blob and three Trees for `src/nested`, `src`, and the root. The `docs` Tree
+kept its ID. Reversing the Index records left the root ID unchanged in the
+CLI test.
+
+The empty and populated Tree IDs matched `git write-tree` in a disposable
+SHA-1 Git repository. The decompressed Tree payloads also matched Git's.
+
+**Tree unit complete.** The learner explained that renaming `docs/guide.txt`
+to `docs/intro.txt` preserves the Blob ID, and that the changed entry gives
+the `docs` Tree a new ID, which in turn changes the root Tree ID. The CLI
+comparison confirmed those results and showed that the `src` Tree also
+kept its ID.
+
 ### 3. Branches and snapshot differences
 
 | Unit | Question | Small experiment | Observable result |
