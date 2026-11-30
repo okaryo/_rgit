@@ -6,6 +6,7 @@ use sha1::{Digest, Sha1};
 pub(crate) enum Kind {
     Blob,
     Tree,
+    Commit,
 }
 
 impl Kind {
@@ -13,6 +14,7 @@ impl Kind {
         match self {
             Self::Blob => "blob",
             Self::Tree => "tree",
+            Self::Commit => "commit",
         }
     }
 }
@@ -34,7 +36,7 @@ pub(crate) fn decode(encoded: &[u8]) -> io::Result<(Kind, &[u8])> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing object header"))?;
 
     let (stored_header, contents) = encoded.split_at(separator + 1);
-    let kind = [Kind::Blob, Kind::Tree]
+    let kind = [Kind::Blob, Kind::Tree, Kind::Commit]
         .into_iter()
         .find(|&kind| stored_header == header(kind, contents.len()).as_bytes())
         .ok_or_else(|| {

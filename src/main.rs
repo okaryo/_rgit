@@ -1,5 +1,7 @@
+mod commit;
 mod index;
 mod object;
+mod refs;
 mod store;
 mod tree;
 
@@ -17,7 +19,9 @@ const USAGE: &str = "Usage:
   rgit hash-object [-w] <file>
   rgit cat-file <id>
   rgit add <file>
-  rgit write-tree";
+  rgit write-tree
+  rgit commit -m <message>
+  rgit log";
 
 fn read_blob(path: &Path) -> io::Result<Vec<u8>> {
     let contents = fs::read(path)
@@ -42,7 +46,7 @@ fn cat_file(id: &OsStr) -> io::Result<()> {
     let (kind, contents) = object::decode(&encoded)?;
     let mut output = io::stdout().lock();
     match kind {
-        object::Kind::Blob => output.write_all(contents),
+        object::Kind::Blob | object::Kind::Commit => output.write_all(contents),
         object::Kind::Tree => tree::describe(contents, &mut output),
     }
 }
@@ -65,7 +69,10 @@ fn run() -> io::Result<()> {
     };
 
     match (command.to_str(), args.next(), args.next(), args.next()) {
-        (Some("init"), None, None, None) => store::init(),
+        (Some("init"), None, None, None) => {
+            store::init()?;
+            refs::init()
+        }
         (Some("hash-object"), Some(path), None, None) if path != "-w" => {
             hash_object(Path::new(&path), false)
         }
@@ -78,6 +85,14 @@ fn run() -> io::Result<()> {
             let id = tree::write_index()?;
             writeln!(io::stdout().lock(), "{id}")
         }
+        (Some("commit"), Some(flag), Some(message), None) if flag == "-m" => {
+            let message = message.to_str().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "commit message must be UTF-8")
+            })?;
+            let id = commit::create(message)?;
+            writeln!(io::stdout().lock(), "{id}")
+        }
+        (Some("log"), None, None, None) => commit::log(&mut io::stdout().lock()),
         _ => Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE)),
     }
 }

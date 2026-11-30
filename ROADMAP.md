@@ -130,6 +130,25 @@ the `docs` Tree a new ID, which in turn changes the root Tree ID. The CLI
 comparison confirmed those results and showed that the `src` Tree also
 kept its ID.
 
+#### Commit and ref experiment
+
+`commit -m` saves the root Tree from the Index and records its ID in the
+Commit's `tree` line. It adds a `parent` line when the branch has a tip.
+`.rgit/HEAD` is a symbolic ref containing `ref: refs/heads/main`. The file
+`.rgit/refs/heads/main` holds the tip ID and advances after the new Commit
+object has been saved. `log` starts at that ID and follows the first parent.
+
+In a disposable repository, the first commit captured `A`. After staging
+`B` and editing the working file to `C`, the second commit still captured
+`B`. Its `parent` line named the first commit, and `log` displayed the
+second commit followed by the first. A disposable SHA-1 Git repository read
+both loose Commit objects and reproduced their IDs and history.
+
+**Commit and ref unit complete.** The learner explained that a working-file
+edit after the first commit leaves the Index unchanged until the next `add`.
+In the CLI experiment, both commits referenced the same root Tree. The first
+commit had no `parent` line, and the second named the first as its parent.
+
 ### 3. Branches and snapshot differences
 
 | Unit | Question | Small experiment | Observable result |

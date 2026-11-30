@@ -9,7 +9,7 @@ use tempfile::NamedTempFile;
 
 use crate::object;
 
-const OBJECTS_DIR: &str = ".rgit/objects";
+pub(crate) const OBJECTS_DIR: &str = ".rgit/objects";
 
 pub(crate) fn init() -> io::Result<()> {
     fs::create_dir_all(OBJECTS_DIR)

@@ -136,3 +136,47 @@ fn write_tree_is_stable_and_shares_an_unchanged_directory() {
     assert_ne!(tree_entry(&listing, "src"), tree_entry(&updated, "src"));
     assert_eq!(tree_entry(&listing, "docs"), tree_entry(&updated, "docs"));
 }
+
+#[test]
+fn commit_saves_the_staged_tree_and_log_follows_the_parent() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let file = root.join("draft.txt");
+    let tip = root.join(".rgit/refs/heads/main");
+    rgit(root, &["init"]);
+    assert_eq!(
+        fs::read_to_string(root.join(".rgit/HEAD")).unwrap(),
+        "ref: refs/heads/main\n"
+    );
+    assert!(!tip.exists());
+    assert!(rgit(root, &["log"]).is_empty());
+
+    fs::write(&file, b"A\n").unwrap();
+    rgit(root, &["add", "draft.txt"]);
+    let first_tree = String::from_utf8(rgit(root, &["write-tree"])).unwrap();
+    fs::write(&file, b"B\n").unwrap();
+    let first = String::from_utf8(rgit(root, &["commit", "-m", "First"])).unwrap();
+    let first = first.trim_end();
+    let first_commit = String::from_utf8(rgit(root, &["cat-file", first])).unwrap();
+    assert!(first_commit.starts_with(&format!("tree {first_tree}author ")));
+
+    rgit(root, &["add", "draft.txt"]);
+    let second_tree = String::from_utf8(rgit(root, &["write-tree"])).unwrap();
+    fs::write(&file, b"C\n").unwrap();
+    let second = String::from_utf8(rgit(root, &["commit", "-m", "Second"])).unwrap();
+    let second = second.trim_end();
+    let second_commit = String::from_utf8(rgit(root, &["cat-file", second])).unwrap();
+    assert!(second_commit.starts_with(&format!("tree {second_tree}parent {first}\n")));
+    let listing = String::from_utf8(rgit(root, &["cat-file", second_tree.trim_end()])).unwrap();
+    assert_eq!(
+        rgit(root, &["cat-file", &tree_entry(&listing, "draft.txt")]),
+        b"B\n"
+    );
+
+    rgit(root, &["init"]);
+    assert_eq!(fs::read_to_string(tip).unwrap(), format!("{second}\n"));
+    assert_eq!(
+        rgit(root, &["log"]),
+        format!("{second} Second\n{first} First\n").as_bytes()
+    );
+}

@@ -47,8 +47,8 @@ rgit cat-file "$id"
 prints the SHA-1 Blob ID. The `-w` flag also writes the zlib-compressed loose
 object. `cat-file <id>` takes the full lowercase hexadecimal ID and writes the
 Blob's raw bytes to standard output. For a Tree ID, `cat-file` lists that
-directory's entries. Run storage commands from the directory where you ran
-`init`.
+directory's entries. For a Commit ID, it prints the commit payload. Run storage
+commands from the directory where you ran `init`.
 
 `rgit add <file>` stores the file's current bytes as a Blob and records its
 ID and path in `.rgit/index`. Each call stages one existing regular file,
@@ -60,5 +60,11 @@ are outside the current scope.
 `rgit write-tree` writes Tree objects for the staged directory structure and
 prints the root Tree ID. Inspect it with `rgit cat-file "$(rgit write-tree)"`.
 Tree entries use a fixed non-executable mode for regular files.
+
+`rgit commit -m <message>` saves the staged snapshot as a Commit, advances
+the branch named by `.rgit/HEAD`, and prints the Commit ID. New repositories
+start on `main`. Commits use the built-in identity `rgit <rgit@example.invalid>`
+and a UTC timestamp. `rgit log` follows parent IDs from the current branch
+tip and prints the ID and first line of each message, newest first.
 
 See [ROADMAP.md](ROADMAP.md) for experiments and milestone status.
