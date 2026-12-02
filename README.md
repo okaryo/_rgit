@@ -67,4 +67,10 @@ start on `main`. Commits use the built-in identity `rgit <rgit@example.invalid>`
 and a UTC timestamp. `rgit log` follows parent IDs from the current branch
 tip and prints the ID and first line of each message, newest first.
 
+`rgit status` prints a two-column change code before each path. The first
+column compares the current commit with the Index. The second compares the
+Index with the working file. The codes `A`, `M`, and `D` mean added, modified,
+and deleted. The code `??` identifies an untracked file. The command scans
+regular files and directories using the same path scope as `add`.
+
 See [ROADMAP.md](ROADMAP.md) for experiments and milestone status.

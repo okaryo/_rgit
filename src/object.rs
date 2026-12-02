@@ -1,4 +1,4 @@
-use std::{fmt::Write, io};
+use std::{fmt::Write, fs, io, path::Path};
 
 use sha1::{Digest, Sha1};
 
@@ -27,6 +27,12 @@ pub(crate) fn encode(kind: Kind, contents: &[u8]) -> Vec<u8> {
     let mut encoded = header(kind, contents.len()).into_bytes();
     encoded.extend_from_slice(contents);
     encoded
+}
+
+pub(crate) fn read_blob(path: &Path) -> io::Result<Vec<u8>> {
+    let contents = fs::read(path)
+        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))?;
+    Ok(encode(Kind::Blob, &contents))
 }
 
 pub(crate) fn decode(encoded: &[u8]) -> io::Result<(Kind, &[u8])> {

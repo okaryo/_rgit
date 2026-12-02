@@ -2,13 +2,13 @@ mod commit;
 mod index;
 mod object;
 mod refs;
+mod status;
 mod store;
 mod tree;
 
 use std::{
     env,
     ffi::OsStr,
-    fs,
     io::{self, Write},
     path::Path,
     process::ExitCode,
@@ -21,16 +21,11 @@ const USAGE: &str = "Usage:
   rgit add <file>
   rgit write-tree
   rgit commit -m <message>
-  rgit log";
-
-fn read_blob(path: &Path) -> io::Result<Vec<u8>> {
-    let contents = fs::read(path)
-        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))?;
-    Ok(object::encode(object::Kind::Blob, &contents))
-}
+  rgit log
+  rgit status";
 
 fn hash_object(path: &Path, write: bool) -> io::Result<()> {
-    let encoded = read_blob(path)?;
+    let encoded = object::read_blob(path)?;
     let id = object::object_id(&encoded);
     if write {
         store::write(&id, &encoded)?;
@@ -53,7 +48,7 @@ fn cat_file(id: &OsStr) -> io::Result<()> {
 
 fn add(path: &Path) -> io::Result<()> {
     let path = index::working_file(path)?;
-    let encoded = read_blob(Path::new(&path))?;
+    let encoded = object::read_blob(Path::new(&path))?;
     let id = object::object_id(&encoded);
     store::write(&id, &encoded)?;
     index::stage(path, id)
@@ -93,6 +88,7 @@ fn run() -> io::Result<()> {
             writeln!(io::stdout().lock(), "{id}")
         }
         (Some("log"), None, None, None) => commit::log(&mut io::stdout().lock()),
+        (Some("status"), None, None, None) => status::show(&mut io::stdout().lock()),
         _ => Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE)),
     }
 }

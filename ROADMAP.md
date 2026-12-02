@@ -11,7 +11,7 @@ combine histories.
 | Milestone | Observable behavior | Status |
 | --- | --- | --- |
 | Blob round trip | Store file bytes as a Blob, read them back by object ID, and observe that identical contents share an ID. Compare the ID and payload with Git. | Complete |
-| Staged snapshots and history | Use `add`, `commit`, `log`, and `status` to record staged contents, follow parent links, and distinguish staged edits from unstaged edits. | In progress |
+| Staged snapshots and history | Use `add`, `commit`, `log`, and `status` to record staged contents, follow parent links, and distinguish staged edits from unstaged edits. | Complete |
 | Branches and merges | Switch between branches, compare snapshots, and demonstrate a fast-forward, a divergent merge, and a conflict. | Planned |
 
 ## Learning path
@@ -148,6 +148,26 @@ both loose Commit objects and reproduced their IDs and history.
 edit after the first commit leaves the Index unchanged until the next `add`.
 In the CLI experiment, both commits referenced the same root Tree. The first
 commit had no `parent` line, and the second named the first as its parent.
+
+#### Status experiment
+
+`status` reads the current Commit's Tree as a map of paths to Blob IDs.
+For each path, the left column compares the committed ID with the Index
+entry. The right column compares the Index entry with the ID computed from
+the working file. A missing entry represents an addition or deletion,
+depending on which side it is missing from. Working paths outside the
+Index are reported as untracked.
+
+A CLI test committed `A`, staged `B`, and then wrote `C` to the same path.
+The output was `MM docs/draft.txt`. The first `M` came from comparing `A` with
+`B`, and the second came from comparing `B` with `C`. Removing the working file
+produced `MD docs/draft.txt`. A disposable repository also verified that
+`status` leaves metadata unchanged.
+
+**Status unit complete.** The learner explained that with `A` committed,
+`B` staged, and the working file restored to `A`, the left column compares
+`A` with `B` and the right column compares `B` with `A`. A disposable
+repository reproduced the predicted output, `MM draft.txt`.
 
 ### 3. Branches and snapshot differences
 

@@ -180,3 +180,30 @@ fn commit_saves_the_staged_tree_and_log_follows_the_parent() {
         format!("{second} Second\n{first} First\n").as_bytes()
     );
 }
+
+#[test]
+fn status_compares_head_index_and_working_tree_separately() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    rgit(root, &["init"]);
+    assert!(rgit(root, &["status"]).is_empty());
+
+    fs::create_dir(root.join("docs")).unwrap();
+    let path = "docs/draft.txt";
+    let file = root.join(path);
+    fs::write(&file, b"A\n").unwrap();
+    assert_eq!(rgit(root, &["status"]), b"?? docs/draft.txt\n");
+    rgit(root, &["add", path]);
+    assert_eq!(rgit(root, &["status"]), b"A  docs/draft.txt\n");
+    rgit(root, &["commit", "-m", "Draft"]);
+    assert!(rgit(root, &["status"]).is_empty());
+
+    fs::write(&file, b"B\n").unwrap();
+    assert_eq!(rgit(root, &["status"]), b" M docs/draft.txt\n");
+    rgit(root, &["add", path]);
+    assert_eq!(rgit(root, &["status"]), b"M  docs/draft.txt\n");
+    fs::write(&file, b"C\n").unwrap();
+    assert_eq!(rgit(root, &["status"]), b"MM docs/draft.txt\n");
+    fs::remove_file(file).unwrap();
+    assert_eq!(rgit(root, &["status"]), b"MD docs/draft.txt\n");
+}

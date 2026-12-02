@@ -16,7 +16,13 @@ fn invalid_commit() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid commit object")
 }
 
-fn parse(encoded: &[u8]) -> io::Result<(Option<&str>, &str)> {
+struct Commit<'a> {
+    tree: &'a str,
+    parent: Option<&'a str>,
+    message: &'a str,
+}
+
+fn parse(encoded: &[u8]) -> io::Result<Commit<'_>> {
     let (kind, contents) = object::decode(encoded)?;
     if kind != Kind::Commit {
         return Err(invalid_commit());
@@ -24,7 +30,7 @@ fn parse(encoded: &[u8]) -> io::Result<(Option<&str>, &str)> {
     let text = str::from_utf8(contents).map_err(|_| invalid_commit())?;
     let (headers, message) = text.split_once("\n\n").ok_or_else(invalid_commit)?;
     let mut lines = headers.lines();
-    lines
+    let tree = lines
         .next()
         .and_then(|line| line.strip_prefix("tree "))
         .filter(|id| object::is_object_id(id))
@@ -38,7 +44,19 @@ fn parse(encoded: &[u8]) -> io::Result<(Option<&str>, &str)> {
     {
         return Err(invalid_commit());
     }
-    Ok((parent, message))
+    Ok(Commit {
+        tree,
+        parent,
+        message,
+    })
+}
+
+pub(crate) fn head_tree() -> io::Result<Option<String>> {
+    let Some(id) = refs::read(&refs::head_target()?)? else {
+        return Ok(None);
+    };
+    let encoded = store::read(&id)?;
+    Ok(Some(parse(&encoded)?.tree.to_owned()))
 }
 
 pub(crate) fn create(message: &str) -> io::Result<String> {
@@ -83,16 +101,16 @@ pub(crate) fn log(output: &mut impl Write) -> io::Result<()> {
     let mut visited = HashSet::new();
     while let Some(id) = next {
         let encoded = store::read(&id)?;
-        let (parent, message) = parse(&encoded)?;
+        let commit = parse(&encoded)?;
         if !visited.insert(id.clone()) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "cycle in commit history",
             ));
         }
-        let subject = message.lines().next().unwrap_or("");
+        let subject = commit.message.lines().next().unwrap_or("");
         writeln!(output, "{id} {subject}")?;
-        next = parent.map(str::to_owned);
+        next = commit.parent.map(str::to_owned);
     }
     Ok(())
 }
