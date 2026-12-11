@@ -12,7 +12,7 @@ combine histories.
 | --- | --- | --- |
 | Blob round trip | Store file bytes as a Blob, read them back by object ID, and observe that identical contents share an ID. Compare the ID and payload with Git. | Complete |
 | Staged snapshots and history | Use `add`, `commit`, `log`, and `status` to record staged contents, follow parent links, and distinguish staged edits from unstaged edits. | Complete |
-| Branches and merges | Switch between branches, compare snapshots, and demonstrate a fast-forward, a divergent merge, and a conflict. | Planned |
+| Branches and merges | Switch between branches, compare snapshots, and demonstrate a fast-forward, a divergent merge, and a conflict. | In progress |
 
 ## Learning path
 
@@ -175,6 +175,24 @@ repository reproduced the predicted output, `MM draft.txt`.
 | --- | --- | --- | --- |
 | Branches | How can two names track different histories? | Create a second ref at the same commit, switch between refs with a clean working tree, and commit on one branch. | Creating a branch leaves the object count unchanged. Committing moves the selected ref. Switching back restores the other branch's snapshot. |
 | File-level diff | How can two Trees reveal which paths changed? | Compare paths and Blob IDs across two snapshots containing an addition, an edit, and a deletion. | The diff identifies each added, modified, and deleted path. |
+
+#### Branch experiment
+
+Starting with a commit on `main`, `branch feature` created
+`.rgit/refs/heads/feature` with the same Commit ID and the object count
+stayed the same. After switching to `feature`, a second commit advanced
+that ref. The `main` ref continued to point to the first commit.
+
+Switching back to `main` restored its version of the edited file, removed
+a file tracked only on `feature`, and returned a clean status. Switching
+to `feature` restored both of its files. The tests also checked that
+an unstaged edit blocks a switch and that a failed Index update restores
+the original working file and retains the original HEAD and Index.
+
+**Branch unit complete.** The learner explained that after switching back
+to `main`, the next commit `C` takes `A` as its parent and advances `main`.
+A disposable repository confirmed that both `B` and `C` name `A` as their
+parent, with `main` pointing to `C` and `feature` pointing to `B`.
 
 ### 4. Ancestry and merge
 

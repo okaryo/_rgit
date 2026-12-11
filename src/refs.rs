@@ -11,9 +11,25 @@ use crate::{object, store};
 const METADATA: &str = ".rgit";
 const HEAD: &str = ".rgit/HEAD";
 const DEFAULT_HEAD: &str = "ref: refs/heads/main\n";
+pub(crate) const BRANCHES: &str = ".rgit/refs/heads";
+
+pub(crate) fn branch_target(name: &str) -> io::Result<PathBuf> {
+    if matches!(name, "" | "." | "..")
+        || name.ends_with(".lock")
+        || !name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid branch name",
+        ));
+    }
+    Ok(Path::new(BRANCHES).join(name))
+}
 
 pub(crate) fn init() -> io::Result<()> {
-    fs::create_dir_all(".rgit/refs/heads")?;
+    fs::create_dir_all(BRANCHES)?;
     if Path::new(HEAD).is_file() {
         return Ok(());
     }
@@ -45,20 +61,41 @@ pub(crate) fn head_target() -> io::Result<PathBuf> {
         }
         Err(error) => return Err(error),
     };
-    let target = head
+    let name = head
         .trim_end_matches(['\r', '\n'])
-        .strip_prefix("ref: ")
-        .filter(|target| {
-            target.strip_prefix("refs/heads/").is_some_and(|branch| {
-                !matches!(branch, "" | "." | "..")
-                    && !branch.ends_with(".lock")
-                    && branch.bytes().all(|byte| {
-                        byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
-                    })
-            })
-        })
+        .strip_prefix("ref: refs/heads/")
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid symbolic HEAD"))?;
-    Ok(Path::new(METADATA).join(target))
+    branch_target(name)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid symbolic HEAD"))
+}
+
+pub(crate) fn set_head(name: &str) -> io::Result<()> {
+    let mut temporary = NamedTempFile::new_in(METADATA)?;
+    writeln!(temporary, "ref: refs/heads/{name}")?;
+    temporary.persist(HEAD).map_err(|error| error.error)?;
+    Ok(())
+}
+
+pub(crate) fn with_worktree_lock<T>(operation: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+    let lock_path = ".rgit/worktree.lock";
+    let lock = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(lock_path)
+        .map_err(|error| {
+            let message = if error.kind() == io::ErrorKind::NotFound {
+                "repository not found. Run rgit init first".to_owned()
+            } else {
+                format!("cannot lock working tree: {error}")
+            };
+            io::Error::new(error.kind(), message)
+        })?;
+    let result = operation();
+    drop(lock);
+    let cleanup = fs::remove_file(lock_path);
+    let value = result?;
+    cleanup?;
+    Ok(value)
 }
 
 pub(crate) fn read(target: &Path) -> io::Result<Option<String>> {
@@ -90,7 +127,7 @@ pub(crate) fn update(target: &Path, parent: Option<&str>, new_id: &str) -> io::R
 
     let result = (|| {
         if read(target)?.as_deref() != parent {
-            return Err(io::Error::other("branch tip changed. Retry the commit"));
+            return Err(io::Error::other("branch tip changed. Retry the operation"));
         }
         writeln!(lock, "{new_id}")
     })();

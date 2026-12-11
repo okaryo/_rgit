@@ -91,16 +91,7 @@ pub(crate) fn read() -> io::Result<BTreeMap<String, String>> {
     Ok(entries)
 }
 
-fn publish(mut lock: File, path: String, id: String) -> io::Result<()> {
-    let mut entries = read()?;
-    let child_prefix = format!("{path}/");
-    // A snapshot cannot contain both a regular file and entries beneath it.
-    for (offset, _) in path.match_indices('/') {
-        entries.remove(&path[..offset]);
-    }
-    entries.retain(|existing, _| !existing.starts_with(&child_prefix));
-    entries.insert(path, id);
-
+fn publish(mut lock: File, entries: &BTreeMap<String, String>) -> io::Result<()> {
     for (path, id) in entries {
         writeln!(lock, "{id} {path}")?;
     }
@@ -108,16 +99,34 @@ fn publish(mut lock: File, path: String, id: String) -> io::Result<()> {
     fs::rename(LOCK, INDEX)
 }
 
-pub(crate) fn stage(path: String, id: String) -> io::Result<()> {
+fn with_lock(operation: impl FnOnce(File) -> io::Result<()>) -> io::Result<()> {
     let lock = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(LOCK)
         .map_err(|error| io::Error::new(error.kind(), format!("cannot lock Index: {error}")))?;
 
-    let result = publish(lock, path, id);
+    let result = operation(lock);
     if result.is_err() {
         let _ = fs::remove_file(LOCK);
     }
     result
+}
+
+pub(crate) fn stage(path: String, id: String) -> io::Result<()> {
+    with_lock(|lock| {
+        let mut entries = read()?;
+        let child_prefix = format!("{path}/");
+        // A snapshot cannot contain both a regular file and entries beneath it.
+        for (offset, _) in path.match_indices('/') {
+            entries.remove(&path[..offset]);
+        }
+        entries.retain(|existing, _| !existing.starts_with(&child_prefix));
+        entries.insert(path, id);
+        publish(lock, &entries)
+    })
+}
+
+pub(crate) fn replace(entries: &BTreeMap<String, String>) -> io::Result<()> {
+    with_lock(|lock| publish(lock, entries))
 }

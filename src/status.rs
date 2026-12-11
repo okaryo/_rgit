@@ -35,6 +35,16 @@ pub(crate) fn show(output: &mut impl Write) -> io::Result<()> {
         None => BTreeMap::new(),
     };
     let index = index::read()?;
+    compare(&head, &index, output)?;
+    Ok(())
+}
+
+pub(crate) fn compare(
+    head: &BTreeMap<String, String>,
+    index: &BTreeMap<String, String>,
+    output: &mut impl Write,
+) -> io::Result<bool> {
+    let mut changed = false;
     let mut working = BTreeSet::new();
     working_paths(Path::new("."), "", &mut working)?;
 
@@ -60,13 +70,15 @@ pub(crate) fn show(output: &mut impl Write) -> io::Result<()> {
         };
         if staged != ' ' || unstaged != ' ' {
             writeln!(output, "{staged}{unstaged} {path}")?;
+            changed = true;
         }
     }
 
     for path in working {
         if !index.contains_key(&path) {
             writeln!(output, "?? {path}")?;
+            changed = true;
         }
     }
-    Ok(())
+    Ok(changed)
 }

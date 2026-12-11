@@ -207,3 +207,98 @@ fn status_compares_head_index_and_working_tree_separately() {
     fs::remove_file(file).unwrap();
     assert_eq!(rgit(root, &["status"]), b"MD docs/draft.txt\n");
 }
+
+#[test]
+fn branches_share_a_starting_commit_and_switch_restores_the_selected_snapshot() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let draft = root.join("draft.txt");
+    let metadata = root.join(".rgit");
+    rgit(root, &["init"]);
+    fs::write(&draft, b"Main\n").unwrap();
+    rgit(root, &["add", "draft.txt"]);
+    let first = rgit(root, &["commit", "-m", "Main"]);
+
+    let object_count = || {
+        fs::read_dir(metadata.join("objects"))
+            .unwrap()
+            .map(|shard| fs::read_dir(shard.unwrap().path()).unwrap().count())
+            .sum::<usize>()
+    };
+    let before = object_count();
+    rgit(root, &["branch", "feature"]);
+    assert_eq!(object_count(), before);
+    assert_eq!(
+        fs::read(metadata.join("refs/heads/feature")).unwrap(),
+        first
+    );
+    assert_eq!(rgit(root, &["branch"]), b"  feature\n* main\n");
+    rgit(root, &["switch", "feature"]);
+    assert_eq!(rgit(root, &["branch"]), b"* feature\n  main\n");
+
+    fs::write(&draft, b"Feature\n").unwrap();
+    fs::create_dir(root.join("docs")).unwrap();
+    fs::write(root.join("docs/feature.txt"), b"Notes\n").unwrap();
+    rgit(root, &["add", "draft.txt"]);
+    rgit(root, &["add", "docs/feature.txt"]);
+    let second = rgit(root, &["commit", "-m", "Feature"]);
+    assert_eq!(
+        fs::read(metadata.join("refs/heads/feature")).unwrap(),
+        second
+    );
+    assert_eq!(fs::read(metadata.join("refs/heads/main")).unwrap(), first);
+
+    rgit(root, &["switch", "main"]);
+    assert_eq!(fs::read(&draft).unwrap(), b"Main\n");
+    assert!(!root.join("docs/feature.txt").exists());
+    assert!(rgit(root, &["status"]).is_empty());
+    assert!(rgit(root, &["log"]).starts_with(first.trim_ascii_end()));
+
+    rgit(root, &["switch", "feature"]);
+    assert_eq!(fs::read(&draft).unwrap(), b"Feature\n");
+    assert_eq!(fs::read(root.join("docs/feature.txt")).unwrap(), b"Notes\n");
+    assert!(rgit(root, &["status"]).is_empty());
+}
+
+#[test]
+fn switch_preserves_work_when_blocked_or_when_the_index_update_fails() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let file = root.join("draft.txt");
+    let metadata = root.join(".rgit");
+    rgit(root, &["init"]);
+    fs::write(&file, b"Main\n").unwrap();
+    rgit(root, &["add", "draft.txt"]);
+    rgit(root, &["commit", "-m", "Main"]);
+    rgit(root, &["branch", "feature"]);
+    rgit(root, &["switch", "feature"]);
+    fs::write(&file, b"Feature\n").unwrap();
+    rgit(root, &["add", "draft.txt"]);
+    rgit(root, &["commit", "-m", "Feature"]);
+    rgit(root, &["switch", "main"]);
+
+    let index = fs::read(metadata.join("index")).unwrap();
+    let head = fs::read(metadata.join("HEAD")).unwrap();
+    let switch = || {
+        Command::new(env!("CARGO_BIN_EXE_rgit"))
+            .current_dir(root)
+            .args(["switch", "feature"])
+            .output()
+            .unwrap()
+    };
+    fs::write(&file, b"Unsaved\n").unwrap();
+    let blocked = switch();
+    assert!(!blocked.status.success());
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("clean working tree"));
+    assert_eq!(fs::read(&file).unwrap(), b"Unsaved\n");
+
+    fs::write(&file, b"Main\n").unwrap();
+    fs::write(metadata.join("index.lock"), b"held").unwrap();
+    let failed = switch();
+    assert!(!failed.status.success());
+    assert_eq!(fs::read(&file).unwrap(), b"Main\n");
+    assert_eq!(fs::read(metadata.join("index")).unwrap(), index);
+    assert_eq!(fs::read(metadata.join("HEAD")).unwrap(), head);
+    assert_eq!(fs::read(metadata.join("index.lock")).unwrap(), b"held");
+    assert!(!metadata.join("worktree.lock").exists());
+}

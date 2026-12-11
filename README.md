@@ -73,4 +73,13 @@ Index with the working file. The codes `A`, `M`, and `D` mean added, modified,
 and deleted. The code `??` identifies an untracked file. The command scans
 regular files and directories using the same path scope as `add`.
 
+`rgit branch <name>` creates a branch at the current Commit. `rgit branch`
+lists branches and marks the current branch with `*`. Branch names are
+single components such as `feature` or `topic-one`.
+
+`rgit switch <name>` restores the target branch's snapshot in the working
+tree and Index, then updates `HEAD` to select that branch. Switching between
+branches requires a clean Index and working tree. Untracked regular files
+also count as working-tree changes.
+
 See [ROADMAP.md](ROADMAP.md) for experiments and milestone status.

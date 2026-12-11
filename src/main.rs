@@ -1,3 +1,4 @@
+mod branch;
 mod commit;
 mod index;
 mod object;
@@ -22,7 +23,9 @@ const USAGE: &str = "Usage:
   rgit write-tree
   rgit commit -m <message>
   rgit log
-  rgit status";
+  rgit status
+  rgit branch [<name>]
+  rgit switch <name>";
 
 fn hash_object(path: &Path, write: bool) -> io::Result<()> {
     let encoded = object::read_blob(path)?;
@@ -75,7 +78,7 @@ fn run() -> io::Result<()> {
             hash_object(Path::new(&path), true)
         }
         (Some("cat-file"), Some(id), None, None) => cat_file(&id),
-        (Some("add"), Some(path), None, None) => add(Path::new(&path)),
+        (Some("add"), Some(path), None, None) => refs::with_worktree_lock(|| add(Path::new(&path))),
         (Some("write-tree"), None, None, None) => {
             let id = tree::write_index()?;
             writeln!(io::stdout().lock(), "{id}")
@@ -84,11 +87,24 @@ fn run() -> io::Result<()> {
             let message = message.to_str().ok_or_else(|| {
                 io::Error::new(io::ErrorKind::InvalidInput, "commit message must be UTF-8")
             })?;
-            let id = commit::create(message)?;
+            let id = refs::with_worktree_lock(|| commit::create(message))?;
             writeln!(io::stdout().lock(), "{id}")
         }
         (Some("log"), None, None, None) => commit::log(&mut io::stdout().lock()),
         (Some("status"), None, None, None) => status::show(&mut io::stdout().lock()),
+        (Some("branch"), None, None, None) => branch::list(&mut io::stdout().lock()),
+        (Some("branch"), Some(name), None, None) => {
+            let name = name.to_str().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "invalid branch name")
+            })?;
+            refs::with_worktree_lock(|| branch::create(name))
+        }
+        (Some("switch"), Some(name), None, None) => {
+            let name = name.to_str().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "invalid branch name")
+            })?;
+            refs::with_worktree_lock(|| branch::switch(name))
+        }
         _ => Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE)),
     }
 }

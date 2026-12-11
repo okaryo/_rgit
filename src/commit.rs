@@ -55,8 +55,12 @@ pub(crate) fn head_tree() -> io::Result<Option<String>> {
     let Some(id) = refs::read(&refs::head_target()?)? else {
         return Ok(None);
     };
-    let encoded = store::read(&id)?;
-    Ok(Some(parse(&encoded)?.tree.to_owned()))
+    Ok(Some(tree_id(&id)?))
+}
+
+pub(crate) fn tree_id(id: &str) -> io::Result<String> {
+    let encoded = store::read(id)?;
+    Ok(parse(&encoded)?.tree.to_owned())
 }
 
 pub(crate) fn create(message: &str) -> io::Result<String> {
