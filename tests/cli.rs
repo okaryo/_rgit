@@ -394,19 +394,87 @@ fn merge_fast_forwards_to_an_existing_commit_and_restores_its_snapshot() {
 }
 
 #[test]
-fn merge_refuses_divergent_histories_even_when_their_trees_match() {
+fn merge_combines_changes_relative_to_the_closest_common_ancestor() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let metadata = root.join(".rgit");
+    let stage = |path: &str, contents: &[u8]| {
+        fs::write(root.join(path), contents).unwrap();
+        rgit(root, &["add", path]);
+    };
     rgit(root, &["init"]);
+    stage("left.txt", b"Root left\n");
+    stage("right.txt", b"Root right\n");
+    rgit(root, &["commit", "-m", "Root"]);
+    stage("left.txt", b"Base left\n");
+    stage("right.txt", b"Base right\n");
+    rgit(root, &["commit", "-m", "Base"]);
+    rgit(root, &["branch", "feature"]);
+
+    rgit(root, &["switch", "feature"]);
+    stage("right.txt", b"Feature right\n");
+    stage("shared.txt", b"Same addition\n");
+    let feature = String::from_utf8(rgit(root, &["commit", "-m", "Feature"])).unwrap();
+    let feature = feature.trim_end();
+    rgit(root, &["switch", "main"]);
+    stage("left.txt", b"Main left\n");
+    stage("shared.txt", b"Same addition\n");
+    let main = String::from_utf8(rgit(root, &["commit", "-m", "Main"])).unwrap();
+    let main = main.trim_end();
+
+    assert_eq!(
+        rgit(root, &["merge", "feature"]),
+        b"Merge commit created.\n"
+    );
+    let tip = fs::read_to_string(metadata.join("refs/heads/main")).unwrap();
+    let tip = tip.trim_end();
+    assert_ne!(tip, main);
+    assert_ne!(tip, feature);
+    let contents = String::from_utf8(rgit(root, &["cat-file", tip])).unwrap();
+    let parents: Vec<_> = contents
+        .lines()
+        .filter_map(|line| line.strip_prefix("parent "))
+        .collect();
+    assert_eq!(parents, [main, feature]);
+    assert_eq!(fs::read(root.join("left.txt")).unwrap(), b"Main left\n");
+    assert_eq!(
+        fs::read(root.join("right.txt")).unwrap(),
+        b"Feature right\n"
+    );
+    assert_eq!(
+        fs::read(root.join("shared.txt")).unwrap(),
+        b"Same addition\n"
+    );
+    assert_eq!(
+        fs::read_to_string(metadata.join("refs/heads/feature")).unwrap(),
+        format!("{feature}\n")
+    );
+    assert!(rgit(root, &["status"]).is_empty());
+    assert_eq!(rgit(root, &["merge", "feature"]), b"Already up to date.\n");
+}
+
+#[test]
+fn merge_reports_conflicting_paths_before_updating_the_checkout() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let metadata = root.join(".rgit");
+    let stage = |path: &str, contents: &[u8]| {
+        fs::write(root.join(path), contents).unwrap();
+        rgit(root, &["add", path]);
+    };
+    rgit(root, &["init"]);
+    stage("draft.txt", b"Base\n");
+    stage("notes.txt", b"Base notes\n");
     rgit(root, &["commit", "-m", "Base"]);
     rgit(root, &["branch", "feature"]);
     rgit(root, &["switch", "feature"]);
+    stage("draft.txt", b"Feature draft\n");
+    stage("notes.txt", b"Feature notes\n");
     rgit(root, &["commit", "-m", "Feature"]);
     rgit(root, &["switch", "main"]);
+    stage("draft.txt", b"Main draft\n");
     let main = rgit(root, &["commit", "-m", "Main"]);
-    let history = rgit(root, &["log"]);
-    assert!(rgit(root, &["diff", "main", "feature"]).is_empty());
+    let index = fs::read(metadata.join("index")).unwrap();
 
     let output = Command::new(env!("CARGO_BIN_EXE_rgit"))
         .current_dir(root)
@@ -414,8 +482,10 @@ fn merge_refuses_divergent_histories_even_when_their_trees_match() {
         .output()
         .unwrap();
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot fast-forward"));
+    assert_eq!(output.stderr, b"rgit: merge conflict: draft.txt\n");
     assert_eq!(fs::read(metadata.join("refs/heads/main")).unwrap(), main);
-    assert_eq!(rgit(root, &["log"]), history);
+    assert_eq!(fs::read(metadata.join("index")).unwrap(), index);
+    assert_eq!(fs::read(root.join("draft.txt")).unwrap(), b"Main draft\n");
+    assert_eq!(fs::read(root.join("notes.txt")).unwrap(), b"Base notes\n");
     assert!(rgit(root, &["status"]).is_empty());
 }

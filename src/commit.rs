@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet, hash_map::Entry},
     fmt::Write as _,
     io::{self, Write},
     time::{SystemTime, UNIX_EPOCH},
@@ -68,6 +68,15 @@ pub(crate) fn tree_from_body(contents: &[u8]) -> io::Result<&str> {
     Ok(parse_body(contents)?.tree)
 }
 
+fn parents(id: &str) -> io::Result<Vec<String>> {
+    let encoded = store::read(id)?;
+    Ok(parse(&encoded)?
+        .parents
+        .into_iter()
+        .map(str::to_owned)
+        .collect())
+}
+
 pub(crate) fn is_ancestor(ancestor: &str, descendant: &str) -> io::Result<bool> {
     let mut pending = vec![descendant.to_owned()];
     let mut visited = HashSet::new();
@@ -76,11 +85,48 @@ pub(crate) fn is_ancestor(ancestor: &str, descendant: &str) -> io::Result<bool> 
             return Ok(true);
         }
         if visited.insert(id.clone()) {
-            let encoded = store::read(&id)?;
-            pending.extend(parse(&encoded)?.parents.into_iter().map(str::to_owned));
+            pending.extend(parents(&id)?);
         }
     }
     Ok(false)
+}
+
+fn ancestry(tip: &str) -> io::Result<HashMap<String, Vec<String>>> {
+    let mut pending = vec![tip.to_owned()];
+    let mut commits = HashMap::new();
+    while let Some(id) = pending.pop() {
+        if let Entry::Vacant(entry) = commits.entry(id) {
+            let parents = parents(entry.key())?;
+            pending.extend(parents.iter().cloned());
+            entry.insert(parents);
+        }
+    }
+    Ok(commits)
+}
+
+pub(crate) fn merge_base(ours: &str, theirs: &str) -> io::Result<String> {
+    let ours = ancestry(ours)?;
+    let theirs = ancestry(theirs)?;
+    let common: HashSet<_> = ours
+        .keys()
+        .filter(|id| theirs.contains_key(*id))
+        .map(String::as_str)
+        .collect();
+    // A parent of a common ancestor is common too, but is an older candidate.
+    let older: HashSet<_> = common
+        .iter()
+        .flat_map(|id| ours[*id].iter().map(String::as_str))
+        .collect();
+    let mut bases = common.difference(&older);
+    match (bases.next(), bases.next()) {
+        (Some(base), None) => Ok((*base).to_owned()),
+        (None, _) => Err(io::Error::other(
+            "cannot merge histories without a common ancestor",
+        )),
+        _ => Err(io::Error::other(
+            "cannot merge histories with multiple merge bases",
+        )),
+    }
 }
 
 pub(crate) fn create(message: &str) -> io::Result<String> {
@@ -96,13 +142,20 @@ pub(crate) fn create(message: &str) -> io::Result<String> {
         parse(&store::read(id)?)?;
     }
     let tree = tree::write_index()?;
+    let id = write(&tree, parent.as_deref().as_slice(), message)?;
+    refs::init()?;
+    refs::update(&target, parent.as_deref(), &id)?;
+    Ok(id)
+}
+
+pub(crate) fn write(tree: &str, parents: &[&str], message: &str) -> io::Result<String> {
     let time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(io::Error::other)?
         .as_secs();
 
     let mut contents = format!("tree {tree}\n");
-    if let Some(id) = &parent {
+    for id in parents {
         writeln!(&mut contents, "parent {id}").expect("writing to a String cannot fail");
     }
     let message = message.trim_end_matches('\n');
@@ -115,8 +168,6 @@ pub(crate) fn create(message: &str) -> io::Result<String> {
     let encoded = object::encode(Kind::Commit, contents.as_bytes());
     let id = object::object_id(&encoded);
     store::write(&id, &encoded)?;
-    refs::init()?;
-    refs::update(&target, parent.as_deref(), &id)?;
     Ok(id)
 }
 

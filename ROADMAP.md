@@ -12,7 +12,7 @@ combine histories.
 | --- | --- | --- |
 | Blob round trip | Store file bytes as a Blob, read them back by object ID, and observe that identical contents share an ID. Compare the ID and payload with Git. | Complete |
 | Staged snapshots and history | Use `add`, `commit`, `log`, and `status` to record staged contents, follow parent links, and distinguish staged edits from unstaged edits. | Complete |
-| Branches and merges | Switch between branches, compare snapshots, and demonstrate a fast-forward, a divergent merge, and a conflict. | In progress |
+| Branches and merges | Switch between branches, compare snapshots, and demonstrate a fast-forward, a divergent merge, and a conflict. | Complete |
 
 ## Learning path
 
@@ -237,6 +237,31 @@ on diverged branches yielded an error even when their Tree IDs matched.
 `C` through `B` to `A` and recognized that a branch at `A` was already
 integrated. The CLI returned `Already up to date.` with exit code 0,
 with `main` at `C` and `feature` at `A`.
+
+#### Three-way merge experiment
+
+`merge` gathers the shared ancestors and selects the single merge base.
+It compares the base, current branch, and incoming branch by path. When
+both tips agree, their result wins. When one tip agrees with the base,
+the other tip's change wins. A missing path represents an absent file,
+so the same rules cover additions and deletions.
+
+The CLI test edited `left.txt` on `main` and `right.txt` on `feature`, and
+both branches added the same new file. The merge kept both edits and one
+copy of the added file. The new Commit recorded the previous `main` tip
+first and the `feature` tip second. A second merge of `feature` reported
+`Already up to date.` because ancestry traversal reached the second parent.
+
+When the branches supplied different contents for the same changed file,
+the command reported the conflicting path while preserving the current ref,
+Index, and working files. Disposable repositories also checked file and
+directory collisions and the rejection of multiple merge bases.
+
+**Three-way merge unit complete.** The learner identified a conflict when
+`main` deletes a path and `feature` edits that same path relative to their
+merge base. In a disposable repository, a staged deletion prepared directly
+in the Index reproduced `merge conflict: draft.txt` and preserved both tips,
+the current Index, and the working tree.
 
 ## Optional follow-ups
 

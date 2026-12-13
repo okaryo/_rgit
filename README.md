@@ -64,7 +64,7 @@ Tree entries use a fixed non-executable mode for regular files.
 `rgit commit -m <message>` saves the staged snapshot as a Commit, advances
 the branch named by `.rgit/HEAD`, and prints the Commit ID. New repositories
 start on `main`. Commits use the built-in identity `rgit <rgit@example.invalid>`
-and a UTC timestamp. `rgit log` follows parent IDs from the current branch
+and a UTC timestamp. `rgit log` follows first-parent IDs from the current branch
 tip and prints the ID and first line of each message, newest first.
 
 `rgit status` prints a two-column change code before each path. The first
@@ -86,11 +86,14 @@ also count as working-tree changes.
 be a branch name, `HEAD`, a full Commit ID, or a full Tree ID. The output lists
 added (`A`), modified (`M`), and deleted (`D`) files by path.
 
-`rgit merge <branch>` fast-forwards the current branch when its tip is an
-ancestor of the named branch's tip. It restores the target snapshot in the
-Index and working tree and advances the current branch ref. A fast-forward
-requires a clean Index and working tree. An already-integrated branch
-reports `Already up to date.` Divergent histories produce an error in the
-current implementation.
+`rgit merge <branch>` fast-forwards when the current tip is an ancestor of
+the incoming tip. For diverged histories with one merge base, it compares
+file paths and Blob IDs against that base and saves a Commit with both tips
+as parents when the changes combine. Both operations update the current
+ref, Index, and working tree and require a clean checkout. An already
+integrated branch reports `Already up to date.`
+
+The merge operates on whole files. On a conflict it reports the affected
+paths and stops before writing the merged snapshot or updating refs.
 
 See [ROADMAP.md](ROADMAP.md) for experiments and milestone status.

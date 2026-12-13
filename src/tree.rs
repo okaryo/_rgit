@@ -89,8 +89,12 @@ impl<'a> Directory<'a> {
 
 pub(crate) fn write_index() -> io::Result<String> {
     let entries = index::read()?;
+    write_snapshot(&entries)
+}
+
+pub(crate) fn write_snapshot(entries: &BTreeMap<String, String>) -> io::Result<String> {
     let mut root = Directory::default();
-    for (path, id) in &entries {
+    for (path, id) in entries {
         if !store::contains(id)? {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,

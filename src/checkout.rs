@@ -164,20 +164,29 @@ pub(crate) fn restore(
         Some(id) => tree::snapshot(id)?,
         None => BTreeMap::new(),
     };
+    let next = tree::snapshot(after_tree)?;
+    restore_snapshot(&previous, &next, operation, publish)
+}
+
+pub(crate) fn restore_snapshot(
+    previous: &BTreeMap<String, String>,
+    next: &BTreeMap<String, String>,
+    operation: &str,
+    publish: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
     let staged = index::read()?;
-    if status::compare(&previous, &staged, &mut io::sink())? {
+    if status::compare(previous, &staged, &mut io::sink())? {
         return Err(io::Error::other(format!(
             "{operation} requires a clean working tree and Index"
         )));
     }
-    let next = tree::snapshot(after_tree)?;
     let mut checkout = Checkout {
         scratch: tempfile::tempdir_in(".rgit")?,
         undo: Vec::new(),
     };
     let result = (|| {
-        checkout.apply(&previous, &next)?;
-        index::replace(&next)?;
+        checkout.apply(previous, next)?;
+        index::replace(next)?;
         if let Err(error) = publish() {
             if let Err(restore) = index::replace(&staged) {
                 return Err(io::Error::other(format!(
