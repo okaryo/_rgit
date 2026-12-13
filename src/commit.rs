@@ -18,7 +18,7 @@ fn invalid_commit() -> io::Error {
 
 struct Commit<'a> {
     tree: &'a str,
-    parent: Option<&'a str>,
+    parents: Vec<&'a str>,
     message: &'a str,
 }
 
@@ -39,18 +39,15 @@ fn parse_body(contents: &[u8]) -> io::Result<Commit<'_>> {
         .and_then(|line| line.strip_prefix("tree "))
         .filter(|id| object::is_object_id(id))
         .ok_or_else(invalid_commit)?;
-    let mut parents = lines.map_while(|line| line.strip_prefix("parent "));
-    let parent = parents.next();
-    if parent
-        .into_iter()
-        .chain(parents)
-        .any(|id| !object::is_object_id(id))
-    {
+    let parents: Vec<_> = lines
+        .map_while(|line| line.strip_prefix("parent "))
+        .collect();
+    if parents.iter().any(|id| !object::is_object_id(id)) {
         return Err(invalid_commit());
     }
     Ok(Commit {
         tree,
-        parent,
+        parents,
         message,
     })
 }
@@ -69,6 +66,21 @@ pub(crate) fn tree_id(id: &str) -> io::Result<String> {
 
 pub(crate) fn tree_from_body(contents: &[u8]) -> io::Result<&str> {
     Ok(parse_body(contents)?.tree)
+}
+
+pub(crate) fn is_ancestor(ancestor: &str, descendant: &str) -> io::Result<bool> {
+    let mut pending = vec![descendant.to_owned()];
+    let mut visited = HashSet::new();
+    while let Some(id) = pending.pop() {
+        if id == ancestor {
+            return Ok(true);
+        }
+        if visited.insert(id.clone()) {
+            let encoded = store::read(&id)?;
+            pending.extend(parse(&encoded)?.parents.into_iter().map(str::to_owned));
+        }
+    }
+    Ok(false)
 }
 
 pub(crate) fn create(message: &str) -> io::Result<String> {
@@ -122,7 +134,7 @@ pub(crate) fn log(output: &mut impl Write) -> io::Result<()> {
         }
         let subject = commit.message.lines().next().unwrap_or("");
         writeln!(output, "{id} {subject}")?;
-        next = commit.parent.map(str::to_owned);
+        next = commit.parents.first().copied().map(str::to_owned);
     }
     Ok(())
 }

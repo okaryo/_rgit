@@ -345,3 +345,77 @@ fn diff_lists_added_modified_and_deleted_paths_between_snapshots() {
     );
     assert!(rgit(root, &["diff", "after", "HEAD"]).is_empty());
 }
+
+#[test]
+fn merge_fast_forwards_to_an_existing_commit_and_restores_its_snapshot() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let metadata = root.join(".rgit");
+    let file = root.join("draft.txt");
+    rgit(root, &["init"]);
+    fs::write(&file, b"First\n").unwrap();
+    rgit(root, &["add", "draft.txt"]);
+    let first = rgit(root, &["commit", "-m", "First"]);
+    rgit(root, &["branch", "feature"]);
+    rgit(root, &["switch", "feature"]);
+    fs::write(&file, b"Second\n").unwrap();
+    rgit(root, &["add", "draft.txt"]);
+    rgit(root, &["commit", "-m", "Second"]);
+    fs::write(&file, b"Third\n").unwrap();
+    rgit(root, &["add", "draft.txt"]);
+    let third = rgit(root, &["commit", "-m", "Third"]);
+    let history = rgit(root, &["log"]);
+    rgit(root, &["switch", "main"]);
+    assert_eq!(fs::read(&file).unwrap(), b"First\n");
+    assert_eq!(fs::read(metadata.join("refs/heads/main")).unwrap(), first);
+
+    let object_count = || {
+        fs::read_dir(metadata.join("objects"))
+            .unwrap()
+            .map(|shard| fs::read_dir(shard.unwrap().path()).unwrap().count())
+            .sum::<usize>()
+    };
+    let before = object_count();
+    assert_eq!(rgit(root, &["merge", "feature"]), b"Fast-forward\n");
+    assert_eq!(object_count(), before);
+    assert_eq!(fs::read(&file).unwrap(), b"Third\n");
+    assert_eq!(
+        fs::read(metadata.join("HEAD")).unwrap(),
+        b"ref: refs/heads/main\n"
+    );
+    assert_eq!(fs::read(metadata.join("refs/heads/main")).unwrap(), third);
+    assert_eq!(
+        fs::read(metadata.join("refs/heads/feature")).unwrap(),
+        third
+    );
+    assert_eq!(rgit(root, &["log"]), history);
+    assert!(rgit(root, &["status"]).is_empty());
+    assert_eq!(rgit(root, &["merge", "feature"]), b"Already up to date.\n");
+}
+
+#[test]
+fn merge_refuses_divergent_histories_even_when_their_trees_match() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let metadata = root.join(".rgit");
+    rgit(root, &["init"]);
+    rgit(root, &["commit", "-m", "Base"]);
+    rgit(root, &["branch", "feature"]);
+    rgit(root, &["switch", "feature"]);
+    rgit(root, &["commit", "-m", "Feature"]);
+    rgit(root, &["switch", "main"]);
+    let main = rgit(root, &["commit", "-m", "Main"]);
+    let history = rgit(root, &["log"]);
+    assert!(rgit(root, &["diff", "main", "feature"]).is_empty());
+
+    let output = Command::new(env!("CARGO_BIN_EXE_rgit"))
+        .current_dir(root)
+        .args(["merge", "feature"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot fast-forward"));
+    assert_eq!(fs::read(metadata.join("refs/heads/main")).unwrap(), main);
+    assert_eq!(rgit(root, &["log"]), history);
+    assert!(rgit(root, &["status"]).is_empty());
+}

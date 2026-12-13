@@ -1,7 +1,9 @@
 mod branch;
+mod checkout;
 mod commit;
 mod diff;
 mod index;
+mod merge;
 mod object;
 mod refs;
 mod status;
@@ -27,7 +29,8 @@ const USAGE: &str = "Usage:
   rgit status
   rgit branch [<name>]
   rgit switch <name>
-  rgit diff <before> <after>";
+  rgit diff <before> <after>
+  rgit merge <branch>";
 
 fn hash_object(path: &Path, write: bool) -> io::Result<()> {
     let encoded = object::read_blob(path)?;
@@ -115,6 +118,13 @@ fn run() -> io::Result<()> {
                 ));
             };
             diff::show(before, after, &mut io::stdout().lock())
+        }
+        (Some("merge"), Some(name), None, None) => {
+            let name = name.to_str().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "invalid branch name")
+            })?;
+            let result = refs::with_worktree_lock(|| merge::run(name))?;
+            writeln!(io::stdout().lock(), "{result}")
         }
         _ => Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE)),
     }

@@ -86,4 +86,11 @@ also count as working-tree changes.
 be a branch name, `HEAD`, a full Commit ID, or a full Tree ID. The output lists
 added (`A`), modified (`M`), and deleted (`D`) files by path.
 
+`rgit merge <branch>` fast-forwards the current branch when its tip is an
+ancestor of the named branch's tip. It restores the target snapshot in the
+Index and working tree and advances the current branch ref. A fast-forward
+requires a clean Index and working tree. An already-integrated branch
+reports `Already up to date.` Divergent histories produce an error in the
+current implementation.
+
 See [ROADMAP.md](ROADMAP.md) for experiments and milestone status.

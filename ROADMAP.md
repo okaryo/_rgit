@@ -221,6 +221,23 @@ contents of `docs/old.txt` in place produced `M` for that path.
 | Fast-forward | When can a merge reuse an existing commit as the new branch tip? | Walk parent links to determine whether the current tip is an ancestor of the incoming tip. | In the fast-forward case, the ref advances and the checkout reflects the incoming snapshot. No merge commit is created. |
 | Three-way merge | How does a common ancestor tell us which side changed a path? | Use a fixture with one merge base and compare its Tree with the two tip Trees path by path. | Changes to separate files combine into a commit with two parents. Incompatible edits to the same path produce a conflict while the branch tip stays at its original commit. |
 
+#### Fast-forward experiment
+
+`merge <branch>` walks the incoming Commit's parent links to check whether
+it already contains the current branch tip. If it does, the command checks
+out the incoming snapshot and updates the current branch ref to an existing
+Commit ID. The incoming branch name stays independent of that ref.
+
+The CLI test started with `main` at `A` and `feature` at `C`, whose history was
+`A` → `B` → `C`. Merging `feature` advanced `main` to `C`, restored the Index
+and working files for `C`, and preserved the object count. Distinct commits
+on diverged branches yielded an error even when their Tree IDs matched.
+
+**Fast-forward unit complete.** The learner traced the parent chain from
+`C` through `B` to `A` and recognized that a branch at `A` was already
+integrated. The CLI returned `Already up to date.` with exit code 0,
+with `main` at `C` and `feature` at `A`.
+
 ## Optional follow-ups
 
 - Compute and display line-level diffs for text files.
