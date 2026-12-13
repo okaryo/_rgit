@@ -82,4 +82,8 @@ tree and Index, then updates `HEAD` to select that branch. Switching between
 branches requires a clean Index and working tree. Untracked regular files
 also count as working-tree changes.
 
+`rgit diff <before> <after>` compares two saved snapshots. Each endpoint can
+be a branch name, `HEAD`, a full Commit ID, or a full Tree ID. The output lists
+added (`A`), modified (`M`), and deleted (`D`) files by path.
+
 See [ROADMAP.md](ROADMAP.md) for experiments and milestone status.

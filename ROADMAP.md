@@ -194,6 +194,26 @@ to `main`, the next commit `C` takes `A` as its parent and advances `main`.
 A disposable repository confirmed that both `B` and `C` name `A` as their
 parent, with `main` pointing to `C` and `feature` pointing to `B`.
 
+#### File-level diff experiment
+
+`diff <before> <after>` resolves both endpoints to Trees and reads each
+snapshot as a map from paths to Blob IDs. A path present only in the later
+snapshot is added (`A`). A path present only in the earlier snapshot is
+deleted (`D`). A path present in both with different IDs is modified
+(`M`). Identical entries produce no output.
+
+A CLI test compared two branches and found an added file, a deleted file,
+and one modified binary file in a subdirectory. The same comparison worked
+with Commit IDs, Tree IDs, or `HEAD`. Reversing the endpoints exchanged the
+addition and deletion. Editing a working file after the commits left the
+comparison of the saved snapshots unchanged.
+
+**File-level diff unit complete.** After comparing a path change with a
+content edit, the learner explained that the same path with different Blob
+IDs is marked `M`. The CLI reported `A` for `docs/new.txt` and `D` for
+`docs/old.txt` when those paths shared a Blob across snapshots. Editing the
+contents of `docs/old.txt` in place produced `M` for that path.
+
 ### 4. Ancestry and merge
 
 | Unit | Question | Small experiment | Observable result |

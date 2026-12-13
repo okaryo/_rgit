@@ -302,3 +302,46 @@ fn switch_preserves_work_when_blocked_or_when_the_index_update_fails() {
     assert_eq!(fs::read(metadata.join("index.lock")).unwrap(), b"held");
     assert!(!metadata.join("worktree.lock").exists());
 }
+
+#[test]
+fn diff_lists_added_modified_and_deleted_paths_between_snapshots() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    rgit(root, &["init"]);
+    rgit(root, &["commit", "-m", "Empty"]);
+    rgit(root, &["branch", "after"]);
+
+    let stage = |path: &str, contents: &[u8]| {
+        let file = root.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, contents).unwrap();
+        rgit(root, &["add", path]);
+    };
+
+    stage("deleted.txt", b"deleted\n");
+    stage("docs/modified.dat", b"before\0");
+    stage("docs/shared.txt", b"shared\n");
+    let left_tree = String::from_utf8(rgit(root, &["write-tree"])).unwrap();
+    let left = String::from_utf8(rgit(root, &["commit", "-m", "Before"])).unwrap();
+    rgit(root, &["switch", "after"]);
+
+    stage("added.txt", b"added\n");
+    stage("docs/modified.dat", b"after\0");
+    stage("docs/shared.txt", b"shared\n");
+    let right_tree = String::from_utf8(rgit(root, &["write-tree"])).unwrap();
+    let right = String::from_utf8(rgit(root, &["commit", "-m", "After"])).unwrap();
+    fs::write(root.join("docs/shared.txt"), b"unstaged\n").unwrap();
+
+    let expected = b"A\tadded.txt\nD\tdeleted.txt\nM\tdocs/modified.dat\n";
+    assert_eq!(rgit(root, &["diff", "main", "after"]), expected);
+    assert_eq!(rgit(root, &["diff", left.trim_end(), "HEAD"]), expected);
+    assert_eq!(
+        rgit(root, &["diff", left_tree.trim_end(), right_tree.trim_end()]),
+        expected
+    );
+    assert_eq!(
+        rgit(root, &["diff", right.trim_end(), left.trim_end()]),
+        b"D\tadded.txt\nA\tdeleted.txt\nM\tdocs/modified.dat\n"
+    );
+    assert!(rgit(root, &["diff", "after", "HEAD"]).is_empty());
+}

@@ -27,6 +27,10 @@ fn parse(encoded: &[u8]) -> io::Result<Commit<'_>> {
     if kind != Kind::Commit {
         return Err(invalid_commit());
     }
+    parse_body(contents)
+}
+
+fn parse_body(contents: &[u8]) -> io::Result<Commit<'_>> {
     let text = str::from_utf8(contents).map_err(|_| invalid_commit())?;
     let (headers, message) = text.split_once("\n\n").ok_or_else(invalid_commit)?;
     let mut lines = headers.lines();
@@ -61,6 +65,10 @@ pub(crate) fn head_tree() -> io::Result<Option<String>> {
 pub(crate) fn tree_id(id: &str) -> io::Result<String> {
     let encoded = store::read(id)?;
     Ok(parse(&encoded)?.tree.to_owned())
+}
+
+pub(crate) fn tree_from_body(contents: &[u8]) -> io::Result<&str> {
+    Ok(parse_body(contents)?.tree)
 }
 
 pub(crate) fn create(message: &str) -> io::Result<String> {

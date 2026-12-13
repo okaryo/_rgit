@@ -1,5 +1,6 @@
 mod branch;
 mod commit;
+mod diff;
 mod index;
 mod object;
 mod refs;
@@ -25,7 +26,8 @@ const USAGE: &str = "Usage:
   rgit log
   rgit status
   rgit branch [<name>]
-  rgit switch <name>";
+  rgit switch <name>
+  rgit diff <before> <after>";
 
 fn hash_object(path: &Path, write: bool) -> io::Result<()> {
     let encoded = object::read_blob(path)?;
@@ -104,6 +106,15 @@ fn run() -> io::Result<()> {
                 io::Error::new(io::ErrorKind::InvalidInput, "invalid branch name")
             })?;
             refs::with_worktree_lock(|| branch::switch(name))
+        }
+        (Some("diff"), Some(before), Some(after), None) => {
+            let (Some(before), Some(after)) = (before.to_str(), after.to_str()) else {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "diff endpoints must be UTF-8",
+                ));
+            };
+            diff::show(before, after, &mut io::stdout().lock())
         }
         _ => Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE)),
     }

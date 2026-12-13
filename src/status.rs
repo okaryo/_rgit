@@ -5,7 +5,7 @@ use std::{
     path::Path,
 };
 
-use crate::{commit, index, object, tree};
+use crate::{commit, diff, index, object, tree};
 
 fn working_paths(directory: &Path, prefix: &str, paths: &mut BTreeSet<String>) -> io::Result<()> {
     for entry in fs::read_dir(directory)? {
@@ -50,12 +50,7 @@ pub(crate) fn compare(
 
     let tracked: BTreeSet<_> = head.keys().chain(index.keys()).collect();
     for path in tracked {
-        let staged = match (head.get(path), index.get(path)) {
-            (None, Some(_)) => 'A',
-            (Some(_), None) => 'D',
-            (Some(before), Some(after)) if before != after => 'M',
-            _ => ' ',
-        };
+        let staged = diff::change_code(head.get(path), index.get(path));
         let unstaged = match index.get(path) {
             None => ' ',
             Some(_) if !working.contains(path) => 'D',
